@@ -1,0 +1,1802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Collection Viewer</title>
+    
+    <!-- PDF.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+            color: white;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        /* Loading State */
+        .loading {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+        }
+        
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #333;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .loading-text {
+            font-size: 18px;
+            color: #ccc;
+        }
+        
+        /* Error State */
+        .error {
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .error-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            color: #ff4444;
+        }
+        
+        .error-title {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #ff4444;
+        }
+        
+        .error-message {
+            font-size: 16px;
+            color: #ccc;
+            margin-bottom: 20px;
+            max-width: 500px;
+        }
+        
+        .debug-section {
+            display: none;
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            text-align: left;
+            max-width: 600px;
+        }
+        
+        .debug-info {
+            font-family: monospace;
+            font-size: 12px;
+            color: #ccc;
+            white-space: pre-wrap;
+        }
+        
+        .btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.2s;
+        }
+        
+        .btn:hover {
+            background: #0056b3;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            font-size: 14px;
+            padding: 8px 16px;
+        }
+        
+        .btn-secondary:hover {
+            background: #545b62;
+        }
+        
+        /* Password State */
+        .password {
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .password-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            color: #ffa500;
+        }
+        
+        .password-title {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        
+        .password-project-name {
+            font-size: 18px;
+            color: #ccc;
+            margin-bottom: 30px;
+        }
+        
+        .password-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            max-width: 300px;
+            width: 100%;
+        }
+        
+        .password-input {
+            padding: 12px;
+            border: 2px solid #444;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        
+        .password-input:focus {
+            border-color: #007bff;
+        }
+        
+        .password-error {
+            display: none;
+            color: #ff4444;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        
+        /* Collection Viewer */
+        .collection-viewer {
+            display: none;
+            min-height: 100vh;
+        }
+        
+        .collection-header {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .collection-title {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        
+        .collection-description {
+            color: #ccc;
+            font-size: 16px;
+            margin-bottom: 15px;
+        }
+        
+        .collection-stats {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+            color: #999;
+        }
+        
+        .collection-stat {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .protected-badge {
+            display: none;
+            align-items: center;
+            gap: 5px;
+            background: rgba(255, 165, 0, 0.2);
+            color: #ffa500;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            border: 1px solid rgba(255, 165, 0, 0.3);
+        }
+        
+        .collection-content {
+            padding: 30px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .pdf-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .pdf-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .pdf-card:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+        
+        .pdf-card-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+            color: #ff4444;
+        }
+        
+        .pdf-card-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: white;
+        }
+        
+        .pdf-card-filename {
+            font-size: 14px;
+            color: #999;
+            margin-bottom: 10px;
+            font-family: monospace;
+        }
+        
+        .pdf-card-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .pdf-card-size {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        
+        .pdf-card-date {
+            color: #888;
+        }
+        
+        .empty-collection {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+        
+        .empty-collection-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            color: #444;
+        }
+        
+        .empty-collection-title {
+            font-size: 20px;
+            margin-bottom: 10px;
+            color: #888;
+        }
+        
+        .empty-collection-message {
+            font-size: 16px;
+            color: #666;
+        }
+        
+        /* Debug Info Panel */
+        .debug-info-panel {
+            display: none;
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #ccc;
+            padding: 10px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 12px;
+            max-width: 300px;
+            z-index: 1000;
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .collection-header {
+                padding: 15px;
+            }
+            
+            .collection-title {
+                font-size: 24px;
+            }
+            
+            .collection-content {
+                padding: 20px 15px;
+            }
+            
+            .pdf-grid {
+                grid-template-columns: 1fr;
+                gap: 15px;
+            }
+            
+            .collection-stats {
+                flex-direction: column;
+                gap: 10px;
+            }
+        }
+
+        /* PDF Viewer Styles */
+        .pdf-viewer {
+            height: 100vh;
+            flex-direction: column;
+            background: #1a1a1a;
+        }
+
+        .pdf-toolbar {
+            background: #2d2d2d;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #444;
+            flex-shrink: 0;
+        }
+
+        .pdf-title {
+            font-size: 16px;
+            font-weight: 500;
+            color: #ffffff;
+            flex: 1;
+            margin-right: 20px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .pdf-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-button {
+            background: #444;
+            border: none;
+            color: #ffffff;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .control-button:hover:not(:disabled) {
+            background: #555;
+        }
+
+        .control-button:disabled {
+            background: #333;
+            color: #666;
+            cursor: not-allowed;
+        }
+
+        .control-button.active {
+            background: #007bff;
+        }
+
+        .control-button.active:hover {
+            background: #0056b3;
+        }
+
+        .page-info {
+            color: #ccc;
+            font-size: 14px;
+            min-width: 100px;
+            text-align: center;
+        }
+
+        .zoom-info {
+            color: #ccc;
+            font-size: 14px;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        .pdf-container {
+            flex: 1;
+            overflow: auto;
+            background: #1a1a1a;
+            position: relative;
+        }
+
+        .pdf-content {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            min-height: 100%;
+        }
+
+        .pdf-page {
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+            overflow: hidden;
+            background: white;
+        }
+
+        .pdf-canvas {
+            display: block;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .pdf-text-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            overflow: hidden;
+            opacity: 0.2;
+            line-height: 1.0;
+        }
+
+        .pdf-text-layer > span {
+            color: transparent;
+            position: absolute;
+            white-space: pre;
+            cursor: text;
+            transform-origin: 0% 0%;
+        }
+
+        .pdf-text-layer ::selection {
+            background: rgba(0, 123, 255, 0.3);
+        }
+
+        .pdf-text-layer ::-moz-selection {
+            background: rgba(0, 123, 255, 0.3);
+        }
+
+        .pdf-container.pan-mode {
+            cursor: grab;
+        }
+
+        .pdf-container.pan-mode:active {
+            cursor: grabbing;
+        }
+
+        .back-button {
+            background: #6c757d;
+            border: none;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            margin-right: 15px;
+        }
+
+        .back-button:hover {
+            background: #545b62;
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading State -->
+    <div id="loading" class="loading">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loadingText">Loading PDF Collection...</div>
+    </div>
+    
+    <!-- Error State -->
+    <div id="error" class="error">
+        <div class="error-icon">⚠️</div>
+        <div class="error-title">Error Loading Collection</div>
+        <div id="error-message" class="error-message">
+            Something went wrong while loading the PDF collection.
+        </div>
+        <button id="retry-btn" class="btn">Try Again</button>
+        
+        <div id="debug-section" class="debug-section">
+            <h4>Debug Information:</h4>
+            <div id="debug-info" class="debug-info"></div>
+        </div>
+    </div>
+    
+    <!-- Password State -->
+    <div id="password" class="password">
+        <div class="password-icon">🔒</div>
+        <div class="password-title">Password Required</div>
+        <div id="password-collection-name" class="password-project-name">Unknown Collection</div>
+        <div class="password-form">
+            <input 
+                type="password" 
+                id="password-input" 
+                class="password-input" 
+                placeholder="Enter password"
+                autocomplete="current-password"
+            >
+                          <button id="password-submit" class="btn">Access PDFs</button>
+              <button id="clear-session" class="btn btn-secondary" style="margin-top: 10px; display: none;">Clear Saved Password</button>
+              <div id="password-error" class="password-error">Invalid password</div>
+        </div>
+    </div>
+    
+    <!-- Collection Viewer -->
+    <div id="collection-viewer" class="collection-viewer">
+        <div class="collection-header">
+            <div class="collection-title" id="collection-title">PDF Collection</div>
+            <div class="collection-description" id="collection-description"></div>
+            <div class="collection-stats">
+                <div class="collection-stat">
+                    <span>📄</span>
+                    <span id="pdf-count">0 PDFs</span>
+                </div>
+                <div class="collection-stat">
+                    <span>💾</span>
+                    <span id="total-size">0 B</span>
+                </div>
+                <div class="collection-stat">
+                    <span>📅</span>
+                    <span id="created-date">Unknown</span>
+                </div>
+                <div id="protected-badge" class="protected-badge">
+                    <span>🔒</span>
+                    <span>Protected</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="collection-content">
+            <div id="pdf-grid" class="pdf-grid">
+                <!-- PDF cards will be inserted here -->
+            </div>
+            
+            <div id="empty-collection" class="empty-collection" style="display: none;">
+                <div class="empty-collection-icon">📁</div>
+                <div class="empty-collection-title">No PDFs Found</div>
+                <div class="empty-collection-message">This collection doesn't contain any PDF files yet.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Individual PDF Viewer -->
+    <div id="pdf-viewer" class="pdf-viewer" style="display: none;">
+        <div class="pdf-toolbar">
+            <button class="back-button" id="backToCollection" onclick="showCollectionView()">
+                <span>←</span>
+                <span>Back to Collection</span>
+            </button>
+            <div class="pdf-title" id="pdf-title">PDF Document</div>
+            <div class="pdf-controls">
+                <div class="control-group">
+                    <button class="control-button" id="prevPage" title="Previous Page (←)">
+                        <span>←</span>
+                    </button>
+                    <div class="page-info" id="pageInfo">1 / 1</div>
+                    <button class="control-button" id="nextPage" title="Next Page (→)">
+                        <span>→</span>
+                    </button>
+                </div>
+                
+                <div class="control-group">
+                    <button class="control-button" id="zoomOut" title="Zoom Out (Ctrl+-)">
+                        <span>−</span>
+                    </button>
+                    <div class="zoom-info" id="zoomInfo">100%</div>
+                    <button class="control-button" id="zoomIn" title="Zoom In (Ctrl++)">
+                        <span>+</span>
+                    </button>
+                </div>
+                
+                <div class="control-group">
+                    <button class="control-button" id="fitWidth" title="Fit Width">
+                        <span>↔</span>
+                    </button>
+                    <button class="control-button" id="fitPage" title="Fit Page">
+                        <span>⊞</span>
+                    </button>
+                </div>
+                
+                <div class="control-group">
+                    <button class="control-button" id="panTool" title="Pan Tool (H)">
+                        <span>✋</span>
+                    </button>
+                </div>
+                
+                <div class="control-group">
+                    <button class="control-button" id="printPdf" title="Print (Ctrl+P)">
+                        <span>🖨</span>
+                    </button>
+                    <button class="control-button" id="downloadPdf" title="Download">
+                        <span>⬇</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="pdf-container" id="pdfContainer">
+            <div class="pdf-content" id="pdfContent">
+                <!-- PDF pages will be rendered here -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Debug Info Panel -->
+    <div id="debug-panel" class="debug-info-panel"></div>
+    
+    <script>
+        // Log that we're using the collection viewer
+        console.log('🔥 PDF COLLECTION VIEWER: Loading PDF collection viewer');
+        console.log('🔥 PDF COLLECTION VIEWER: Bypassing Next.js layouts for fullscreen experience');
+        
+        // Global variables
+        let currentSlug = '';
+        let collectionData = null;
+        let debugInfo = {};
+        let currentPDF = null;
+        let pdfDoc = null;
+        let currentPage = 1;
+        let totalPages = 0;
+        let currentZoom = 1.0;
+        let isPanMode = false;
+        let isIndividualPDF = false;
+
+        // PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        
+        // Get slug from URL
+        function getSlugFromUrl() {
+            const path = window.location.pathname;
+            const match = path.match(/\/pdf\/([^\/]+)/);
+            return match ? match[1] : null;
+        }
+
+        // Get PDF name from URL (for nested URLs like /pdf/collection-slug/pdf-name)
+        function getPDFFromUrl() {
+            const path = window.location.pathname;
+            const match = path.match(/\/pdf\/([^\/]+)\/([^\/]+)/);
+            return match ? { collectionSlug: match[1], pdfSlug: match[2] } : null;
+        }
+        
+        // Show different states
+        function showLoading() {
+            document.getElementById('loading').style.display = 'flex';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('password').style.display = 'none';
+            document.getElementById('collection-viewer').style.display = 'none';
+        }
+        
+        function showError(message, debug = null) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'flex';
+            document.getElementById('password').style.display = 'none';
+            document.getElementById('collection-viewer').style.display = 'none';
+            
+            document.getElementById('error-message').textContent = message;
+            
+            if (debug) {
+                document.getElementById('debug-section').style.display = 'block';
+                document.getElementById('debug-info').textContent = JSON.stringify(debug, null, 2);
+            }
+        }
+        
+        function showPassword(collectionName) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('password').style.display = 'flex';
+            document.getElementById('collection-viewer').style.display = 'none';
+            
+            document.getElementById('password-collection-name').textContent = collectionName || 'Unknown Collection';
+            document.getElementById('password-input').value = '';
+            document.getElementById('password-error').style.display = 'none';
+            
+            // Show clear session button if there's a saved password
+            const savedPassword = getSavedPassword(currentSlug);
+            if (savedPassword) {
+                document.getElementById('clear-session').style.display = 'block';
+            } else {
+                document.getElementById('clear-session').style.display = 'none';
+            }
+        }
+        
+        function showCollection() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('password').style.display = 'none';
+            document.getElementById('collection-viewer').style.display = 'block';
+            document.getElementById('pdf-viewer').style.display = 'none';
+        }
+
+        function showCollectionView() {
+            // Update URL back to collection
+            const newUrl = `/pdf/${currentSlug}`;
+            window.history.pushState({ collection: collectionData }, '', newUrl);
+            
+            // Show collection view
+            document.getElementById('collection-viewer').style.display = 'block';
+            document.getElementById('pdf-viewer').style.display = 'none';
+            
+            // Reset PDF state
+            currentPDF = null;
+            pdfDoc = null;
+        }
+
+        function showPDFView(pdf, collection) {
+            console.log('🔥 PDF COLLECTION VIEWER: Showing PDF view for:', pdf.name);
+            
+            // Hide collection view and show PDF viewer
+            document.getElementById('collection-viewer').style.display = 'none';
+            document.getElementById('pdf-viewer').style.display = 'flex';
+            
+            // Set current PDF
+            currentPDF = pdf;
+            
+            // Update PDF title
+            document.getElementById('pdf-title').textContent = pdf.name;
+            document.title = `${pdf.name} - ${collection.name}`;
+            
+            // Load the PDF
+            loadPDF(pdf, collection);
+        }
+
+        async function showIndividualPDF(project) {
+            console.log('🔥 PDF COLLECTION VIEWER: Showing individual PDF:', project.name);
+            
+            // Set individual PDF flag
+            isIndividualPDF = true;
+            
+            // Hide loading, error, password screens and collection view
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('password').style.display = 'none';
+            document.getElementById('collection-viewer').style.display = 'none';
+            
+            // Show PDF viewer
+            document.getElementById('pdf-viewer').style.display = 'flex';
+            
+            // Set current PDF (convert project to PDF format)
+            currentPDF = {
+                name: project.name,
+                fileName: project.fileName,
+                fileSize: project.fileSize
+            };
+            
+            // Set collection data for individual PDF
+            collectionData = {
+                userId: project.userId,
+                slug: project.slug,
+                name: project.name
+            };
+            
+            // Update PDF title
+            document.getElementById('pdf-title').textContent = project.name;
+            document.title = project.name;
+            
+            // Hide back button for individual PDFs
+            document.getElementById('backToCollection').style.display = 'none';
+            
+            // Load the PDF
+            await loadIndividualPDF(project);
+        }
+        
+        // Fetch collection data (or individual PDF)
+        async function fetchCollection(slug) {
+            try {
+                console.log('🔥 PDF COLLECTION VIEWER: Fetching details for slug:', slug);
+                
+                // Make both API calls simultaneously to avoid flickering
+                document.getElementById('loadingText').textContent = 'Loading...';
+                
+                const [collectionResponse, projectResponse] = await Promise.allSettled([
+                    fetch(`/api/pdf-collections/${slug}`),
+                    fetch(`/api/projects/${slug}`)
+                ]);
+                
+                // Check if it's a collection first
+                if (collectionResponse.status === 'fulfilled' && collectionResponse.value.ok) {
+                    const data = await collectionResponse.value.json();
+                    console.log('🔥 PDF COLLECTION VIEWER: Collection data received:', data);
+                    
+                    debugInfo = { ...debugInfo, ...data };
+                    
+                    if (data.collection) {
+                        // Update loading text for collection
+                        document.getElementById('loadingText').textContent = 'Loading PDF Collection...';
+                        
+                        collectionData = data.collection;
+                        document.title = data.collection.name || 'PDF Collection';
+                        
+                        // Check if password is required
+                        if (data.requiresPassword) {
+                            console.log('🔥 PDF COLLECTION VIEWER: Collection requires password authentication');
+                            
+                            // Try saved password first
+                            const savedPassword = getSavedPassword(currentSlug);
+                            if (savedPassword) {
+                                console.log('🔥 PDF COLLECTION VIEWER: Trying saved password for collection');
+                                const passwordWorked = await tryAutoLogin(savedPassword, 'collection');
+                                if (passwordWorked) {
+                                    return Promise.resolve();
+                                }
+                                console.log('🔥 PDF COLLECTION VIEWER: Saved password failed, clearing session');
+                                clearPasswordSession(currentSlug);
+                            }
+                            
+                            showPassword(data.collection.name);
+                            return Promise.resolve();
+                        }
+                        
+                        // If no password required, proceed to show collection
+                        await displayCollection(data.collection);
+                        return Promise.resolve();
+                    }
+                }
+                
+                // If not a collection, check if it's an individual PDF
+                if (projectResponse.status === 'fulfilled' && projectResponse.value.ok) {
+                    const data = await projectResponse.value.json();
+                    console.log('🔥 PDF COLLECTION VIEWER: Individual PDF data received:', data);
+                    
+                    if (data.project && data.project.type === 'pdf') {
+                        // Update loading text for individual PDF
+                        document.getElementById('loadingText').textContent = 'Loading PDF...';
+                        
+                        console.log('🔥 PDF COLLECTION VIEWER: Found individual PDF, showing inline');
+                        
+                        // Check if password is required
+                        if (data.requiresPassword) {
+                            console.log('🔥 PDF COLLECTION VIEWER: Individual PDF requires password authentication');
+                            
+                            // Try saved password first
+                            const savedPassword = getSavedPassword(currentSlug);
+                            if (savedPassword) {
+                                console.log('🔥 PDF COLLECTION VIEWER: Trying saved password for individual PDF');
+                                const passwordWorked = await tryAutoLogin(savedPassword, 'project');
+                                if (passwordWorked) {
+                                    return Promise.resolve();
+                                }
+                                console.log('🔥 PDF COLLECTION VIEWER: Saved password failed, clearing session');
+                                clearPasswordSession(currentSlug);
+                            }
+                            
+                            showPassword(data.project.name);
+                            return Promise.resolve();
+                        }
+                        
+                        // Show individual PDF directly
+                        await showIndividualPDF(data.project);
+                        return Promise.resolve();
+                    }
+                }
+                
+                // Neither collection nor individual PDF found
+                throw new Error('PDF collection or project not found.');
+                
+            } catch (err) {
+                console.error('Error fetching collection/project:', err);
+                debugInfo.fetchError = err.message;
+                showError(err.message || 'An unexpected error occurred.', debugInfo);
+                return Promise.reject(err);
+            }
+        }
+        
+        // Display collection
+        async function displayCollection(collection) {
+            try {
+                // Update collection info
+                document.getElementById('collection-title').textContent = collection.name;
+                document.getElementById('collection-description').textContent = collection.description || '';
+                document.getElementById('pdf-count').textContent = `${collection.pdfCount} PDF${collection.pdfCount !== 1 ? 's' : ''}`;
+                document.getElementById('total-size').textContent = collection.formattedTotalSize;
+                document.getElementById('created-date').textContent = collection.formattedDate;
+                
+                if (collection.isPasswordProtected) {
+                    document.getElementById('protected-badge').style.display = 'flex';
+                }
+                
+                // Show collection
+                showCollection();
+                
+                // Display PDFs
+                const pdfGrid = document.getElementById('pdf-grid');
+                const emptyCollection = document.getElementById('empty-collection');
+                
+                if (collection.pdfs && collection.pdfs.length > 0) {
+                    pdfGrid.innerHTML = '';
+                    emptyCollection.style.display = 'none';
+                    
+                    collection.pdfs.forEach(pdf => {
+                        const pdfCard = createPDFCard(pdf, collection);
+                        pdfGrid.appendChild(pdfCard);
+                    });
+                } else {
+                    pdfGrid.innerHTML = '';
+                    emptyCollection.style.display = 'block';
+                }
+                
+                console.log('🔥 PDF COLLECTION VIEWER: Collection displayed successfully');
+                
+            } catch (err) {
+                console.error('Error displaying collection:', err);
+                showError('Failed to display collection', { error: err.message });
+            }
+        }
+        
+        // Create PDF card element
+        function createPDFCard(pdf, collection) {
+            const card = document.createElement('div');
+            card.className = 'pdf-card';
+            card.onclick = () => openPDF(pdf, collection);
+            
+            // Format date if not already formatted
+            const formattedDate = pdf.formattedDate || (pdf.createdAt ? new Date(pdf.createdAt).toLocaleDateString() : '');
+            
+            card.innerHTML = `
+                <div class="pdf-card-icon">📄</div>
+                <div class="pdf-card-title">${pdf.name}</div>
+                <div class="pdf-card-filename">${pdf.fileName}</div>
+                <div class="pdf-card-meta">
+                    <div class="pdf-card-size">${pdf.formattedSize || ''}</div>
+                    <div class="pdf-card-date">${formattedDate}</div>
+                </div>
+            `;
+            
+            return card;
+        }
+        
+        // Open individual PDF
+        function openPDF(pdf, collection) {
+            console.log('🔥 PDF COLLECTION VIEWER: Opening PDF:', pdf.name);
+            
+            // Update URL to include PDF name
+            const pdfSlug = pdf.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            const newUrl = `/pdf/${collection.slug}/${pdfSlug}`;
+            window.history.pushState({ pdf: pdf, collection: collection }, '', newUrl);
+            
+            // Show PDF viewer
+            showPDFView(pdf, collection);
+        }
+        
+        // Save password session
+        function savePasswordSession(slug, password) {
+            try {
+                // Save to sessionStorage (lasts until tab is closed)
+                sessionStorage.setItem(`pdf_auth_${slug}`, password);
+                
+                // Also save to cookie for 24 hours (optional, more persistent)
+                const expires = new Date();
+                expires.setTime(expires.getTime() + (24 * 60 * 60 * 1000)); // 24 hours
+                document.cookie = `pdf_auth_${slug}=${password}; expires=${expires.toUTCString()}; path=/; SameSite=Strict`;
+                
+                console.log('🔥 PDF COLLECTION VIEWER: Password session saved for:', slug);
+            } catch (err) {
+                console.error('Error saving password session:', err);
+            }
+        }
+        
+        // Get saved password from session
+        function getSavedPassword(slug) {
+            try {
+                // Try sessionStorage first
+                let password = sessionStorage.getItem(`pdf_auth_${slug}`);
+                if (password) {
+                    console.log('🔥 PDF COLLECTION VIEWER: Found password in sessionStorage for:', slug);
+                    return password;
+                }
+                
+                // Try cookie as fallback
+                const cookieName = `pdf_auth_${slug}=`;
+                const cookies = document.cookie.split(';');
+                for (let cookie of cookies) {
+                    cookie = cookie.trim();
+                    if (cookie.indexOf(cookieName) === 0) {
+                        password = cookie.substring(cookieName.length);
+                        console.log('🔥 PDF COLLECTION VIEWER: Found password in cookie for:', slug);
+                        return password;
+                    }
+                }
+                
+                return null;
+            } catch (err) {
+                console.error('Error getting saved password:', err);
+                return null;
+            }
+        }
+        
+        // Clear password session
+        function clearPasswordSession(slug) {
+            try {
+                sessionStorage.removeItem(`pdf_auth_${slug}`);
+                document.cookie = `pdf_auth_${slug}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
+                console.log('🔥 PDF COLLECTION VIEWER: Password session cleared for:', slug);
+            } catch (err) {
+                console.error('Error clearing password session:', err);
+            }
+        }
+        
+        // Try automatic login with saved password (doesn't throw errors)
+        async function tryAutoLogin(password, type) {
+            try {
+                console.log('🔥 PDF COLLECTION VIEWER: Attempting auto-login for:', currentSlug, 'type:', type);
+                
+                if (type === 'collection') {
+                    // Try collection password validation
+                    const response = await fetch(`/api/pdf-collections/${currentSlug}/validate-password`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ password }),
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.success) {
+                            console.log('🔥 PDF COLLECTION VIEWER: Auto-login successful for collection');
+                            
+                            collectionData = data.collection;
+                            document.title = data.collection.name || 'PDF Collection';
+                            
+                            await displayCollection(data.collection);
+                            return true;
+                        }
+                    }
+                } else if (type === 'project') {
+                    // Try individual project password validation
+                    const response = await fetch(`/api/projects/${currentSlug}/validate-password`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ password }),
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.success) {
+                            console.log('🔥 PDF COLLECTION VIEWER: Auto-login successful for individual PDF');
+                            
+                            await showIndividualPDF(data.project);
+                            return true;
+                        }
+                    }
+                }
+                
+                console.log('🔥 PDF COLLECTION VIEWER: Auto-login failed - invalid password');
+                return false;
+                
+            } catch (err) {
+                console.error('Auto-login error:', err);
+                return false;
+            }
+        }
+        
+        // Handle password validation
+        async function validatePassword(password) {
+            try {
+                console.log('🔥 PDF COLLECTION VIEWER: Validating password for:', currentSlug);
+                
+                // Try collection password validation first
+                let response = await fetch(`/api/pdf-collections/${currentSlug}/validate-password`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ password }),
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success) {
+                        console.log('🔥 PDF COLLECTION VIEWER: Collection password validated successfully');
+                        
+                        // Save password session for future use
+                        savePasswordSession(currentSlug, password);
+                        
+                        collectionData = data.collection;
+                        document.title = data.collection.name || 'PDF Collection';
+                        
+                        await displayCollection(data.collection);
+                        return;
+                    }
+                }
+                
+                // If collection validation failed, try individual project validation
+                console.log('🔥 PDF COLLECTION VIEWER: Trying individual project password validation');
+                response = await fetch(`/api/projects/${currentSlug}/validate-password`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ password }),
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success) {
+                        console.log('🔥 PDF COLLECTION VIEWER: Individual project password validated successfully');
+                        
+                        // Save password session for future use
+                        savePasswordSession(currentSlug, password);
+                        
+                        // Show the individual PDF
+                        await showIndividualPDF(data.project);
+                        return;
+                    }
+                }
+                
+                // If both failed, show error
+                throw new Error('Invalid password');
+                
+            } catch (err) {
+                console.error('Password validation error:', err);
+                document.getElementById('password-error').textContent = err.message || 'Invalid password';
+                document.getElementById('password-error').style.display = 'block';
+            }
+        }
+        
+        // Event listeners
+        document.getElementById('password-submit').addEventListener('click', () => {
+            const password = document.getElementById('password-input').value;
+            if (password) {
+                validatePassword(password);
+            }
+        });
+        
+        document.getElementById('password-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                const password = document.getElementById('password-input').value;
+                if (password) {
+                    validatePassword(password);
+                }
+            }
+        });
+        
+        document.getElementById('clear-session').addEventListener('click', () => {
+            clearPasswordSession(currentSlug);
+            document.getElementById('clear-session').style.display = 'none';
+            document.getElementById('password-input').value = '';
+            document.getElementById('password-error').style.display = 'none';
+        });
+        
+        document.getElementById('retry-btn').addEventListener('click', () => {
+            showLoading();
+            fetchCollection(currentSlug);
+        });
+        
+        // Load and render PDF
+        async function loadPDF(pdf, collection) {
+            try {
+                console.log('🔥 PDF COLLECTION VIEWER: Loading PDF file:', pdf.fileName);
+                
+                // Construct the PDF file path
+                const pdfPath = `/sites/${collection.userId}/${collection.slug}/${pdf.fileName}`;
+                console.log('🔥 PDF COLLECTION VIEWER: PDF path:', pdfPath);
+                
+                // Load the PDF document
+                const loadingTask = pdfjsLib.getDocument(pdfPath);
+                pdfDoc = await loadingTask.promise;
+                totalPages = pdfDoc.numPages;
+                
+                console.log('🔥 PDF COLLECTION VIEWER: PDF loaded successfully. Total pages:', totalPages);
+                
+                // Update page info
+                updatePageInfo();
+                
+                // Render all pages
+                await renderAllPages();
+                
+                // Set initial zoom to 100%
+                currentZoom = 1.0;
+                updateZoomInfo();
+                
+                // Setup PDF event listeners
+                setupPDFEventListeners();
+                
+            } catch (err) {
+                console.error('Error loading PDF:', err);
+                showError('Failed to load PDF file.');
+            }
+        }
+
+        // Load individual PDF (for single PDF projects)
+        async function loadIndividualPDF(project) {
+            try {
+                console.log('🔥 PDF COLLECTION VIEWER: Loading individual PDF file:', project.fileName);
+                
+                // Construct the PDF file path for individual project
+                const pdfPath = `/sites/${project.userId}/${project.slug}/${project.fileName}`;
+                console.log('🔥 PDF COLLECTION VIEWER: Individual PDF path:', pdfPath);
+                
+                // Load the PDF document
+                const loadingTask = pdfjsLib.getDocument(pdfPath);
+                pdfDoc = await loadingTask.promise;
+                totalPages = pdfDoc.numPages;
+                
+                console.log('🔥 PDF COLLECTION VIEWER: Individual PDF loaded successfully. Total pages:', totalPages);
+                
+                // Update page info
+                updatePageInfo();
+                
+                // Render all pages
+                await renderAllPages();
+                
+                // Set initial zoom to 100%
+                currentZoom = 1.0;
+                updateZoomInfo();
+                
+                // Setup PDF event listeners
+                setupPDFEventListeners();
+                
+            } catch (err) {
+                console.error('Error loading individual PDF:', err);
+                showError('Failed to load PDF file.');
+            }
+        }
+
+        // Render all PDF pages
+        async function renderAllPages() {
+            const container = document.getElementById('pdfContent');
+            container.innerHTML = '';
+            
+            for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                await renderPage(pageNum);
+            }
+        }
+
+        // Render a single PDF page
+        async function renderPage(pageNum) {
+            try {
+                const page = await pdfDoc.getPage(pageNum);
+                const viewport = page.getViewport({ scale: currentZoom });
+                
+                // Create page container
+                const pageDiv = document.createElement('div');
+                pageDiv.className = 'pdf-page';
+                pageDiv.id = `page-${pageNum}`;
+                
+                // Create canvas
+                const canvas = document.createElement('canvas');
+                canvas.className = 'pdf-canvas';
+                const context = canvas.getContext('2d');
+                
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+                
+                // Create text layer
+                const textLayerDiv = document.createElement('div');
+                textLayerDiv.className = 'pdf-text-layer';
+                textLayerDiv.style.height = viewport.height + 'px';
+                textLayerDiv.style.width = viewport.width + 'px';
+                
+                // Set the required CSS variable for PDF.js text layer
+                textLayerDiv.style.setProperty('--scale-factor', currentZoom.toString());
+                
+                pageDiv.appendChild(canvas);
+                pageDiv.appendChild(textLayerDiv);
+                document.getElementById('pdfContent').appendChild(pageDiv);
+                
+                // Render page
+                const renderContext = {
+                    canvasContext: context,
+                    viewport: viewport
+                };
+                
+                await page.render(renderContext).promise;
+                
+                // Render text layer
+                const textContent = await page.getTextContent();
+                pdfjsLib.renderTextLayer({
+                    textContent: textContent,
+                    container: textLayerDiv,
+                    viewport: viewport,
+                    textDivs: []
+                });
+                
+                // Disable context menu on canvas only
+                canvas.addEventListener('contextmenu', function(e) {
+                    e.preventDefault();
+                });
+                
+            } catch (err) {
+                console.error(`Error rendering page ${pageNum}:`, err);
+            }
+        }
+
+        // Setup PDF event listeners
+        function setupPDFEventListeners() {
+            // Navigation
+            document.getElementById('prevPage').addEventListener('click', () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    scrollToPage(currentPage);
+                    updatePageInfo();
+                }
+            });
+            
+            document.getElementById('nextPage').addEventListener('click', () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    scrollToPage(currentPage);
+                    updatePageInfo();
+                }
+            });
+            
+            // Zoom controls
+            document.getElementById('zoomIn').addEventListener('click', zoomIn);
+            document.getElementById('zoomOut').addEventListener('click', zoomOut);
+            document.getElementById('fitWidth').addEventListener('click', fitToWidth);
+            document.getElementById('fitPage').addEventListener('click', fitToPage);
+            
+            // Pan tool
+            document.getElementById('panTool').addEventListener('click', togglePanMode);
+            
+            // Print and download
+            document.getElementById('printPdf').addEventListener('click', printPDF);
+            document.getElementById('downloadPdf').addEventListener('click', downloadPDF);
+            
+            // Pan functionality
+            setupPanFunctionality();
+            
+            // Scroll tracking for page navigation
+            document.getElementById('pdfContainer').addEventListener('scroll', updateCurrentPageFromScroll);
+        }
+
+        // PDF control functions
+        function zoomIn() {
+            if (currentZoom < 5.0) {
+                currentZoom = Math.min(5.0, currentZoom + 0.25);
+                updateZoom();
+            }
+        }
+
+        function zoomOut() {
+            if (currentZoom > 0.25) {
+                currentZoom = Math.max(0.25, currentZoom - 0.25);
+                updateZoom();
+            }
+        }
+
+        function fitToWidth() {
+            const container = document.getElementById('pdfContainer');
+            const containerWidth = container.clientWidth - 40;
+            
+            if (pdfDoc && totalPages > 0) {
+                pdfDoc.getPage(1).then(page => {
+                    const viewport = page.getViewport({ scale: 1.0 });
+                    currentZoom = containerWidth / viewport.width;
+                    updateZoom();
+                });
+            }
+        }
+
+        function fitToPage() {
+            const container = document.getElementById('pdfContainer');
+            const containerWidth = container.clientWidth - 40;
+            const containerHeight = container.clientHeight - 40;
+            
+            if (pdfDoc && totalPages > 0) {
+                pdfDoc.getPage(1).then(page => {
+                    const viewport = page.getViewport({ scale: 1.0 });
+                    const scaleX = containerWidth / viewport.width;
+                    const scaleY = containerHeight / viewport.height;
+                    currentZoom = Math.min(scaleX, scaleY);
+                    updateZoom();
+                });
+            }
+        }
+
+        async function updateZoom() {
+            await renderAllPages();
+            updateZoomInfo();
+            scrollToPage(currentPage);
+        }
+
+        function updateZoomInfo() {
+            document.getElementById('zoomInfo').textContent = Math.round(currentZoom * 100) + '%';
+        }
+
+        function updatePageInfo() {
+            document.getElementById('pageInfo').textContent = `${currentPage} / ${totalPages}`;
+            
+            // Update navigation buttons
+            document.getElementById('prevPage').disabled = currentPage <= 1;
+            document.getElementById('nextPage').disabled = currentPage >= totalPages;
+        }
+
+        function scrollToPage(pageNum) {
+            const pageElement = document.getElementById(`page-${pageNum}`);
+            if (pageElement) {
+                pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function updateCurrentPageFromScroll() {
+            const container = document.getElementById('pdfContainer');
+            const containerHeight = container.clientHeight;
+            
+            // Find which page is most visible
+            for (let i = 1; i <= totalPages; i++) {
+                const pageElement = document.getElementById(`page-${i}`);
+                if (pageElement) {
+                    const rect = pageElement.getBoundingClientRect();
+                    const containerRect = container.getBoundingClientRect();
+                    
+                    if (rect.top <= containerRect.top + containerHeight / 2 && 
+                        rect.bottom >= containerRect.top + containerHeight / 2) {
+                        if (currentPage !== i) {
+                            currentPage = i;
+                            updatePageInfo();
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Pan functionality
+        function togglePanMode() {
+            isPanMode = !isPanMode;
+            const container = document.getElementById('pdfContainer');
+            const button = document.getElementById('panTool');
+            
+            if (isPanMode) {
+                container.classList.add('pan-mode');
+                button.classList.add('active');
+            } else {
+                container.classList.remove('pan-mode');
+                button.classList.remove('active');
+            }
+        }
+
+        function setupPanFunctionality() {
+            const container = document.getElementById('pdfContainer');
+            let isDragging = false;
+            let startX, startY, scrollLeft, scrollTop;
+            
+            container.addEventListener('mousedown', (e) => {
+                if (!isPanMode) return;
+                
+                isDragging = true;
+                startX = e.pageX - container.offsetLeft;
+                startY = e.pageY - container.offsetTop;
+                scrollLeft = container.scrollLeft;
+                scrollTop = container.scrollTop;
+                
+                e.preventDefault();
+            });
+            
+            container.addEventListener('mouseleave', () => {
+                isDragging = false;
+            });
+            
+            container.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+            
+            container.addEventListener('mousemove', (e) => {
+                if (!isDragging || !isPanMode) return;
+                
+                e.preventDefault();
+                const x = e.pageX - container.offsetLeft;
+                const y = e.pageY - container.offsetTop;
+                const walkX = (x - startX) * 2;
+                const walkY = (y - startY) * 2;
+                
+                container.scrollLeft = scrollLeft - walkX;
+                container.scrollTop = scrollTop - walkY;
+            });
+        }
+
+        // Print PDF
+        function printPDF() {
+            if (!currentPDF || !collectionData) return;
+            
+            console.log('🔥 PDF COLLECTION VIEWER: Initiating PDF print');
+            
+            try {
+                const iframe = document.createElement('iframe');
+                iframe.style.display = 'none';
+                iframe.style.position = 'absolute';
+                iframe.style.width = '0px';
+                iframe.style.height = '0px';
+                iframe.style.border = 'none';
+                document.body.appendChild(iframe);
+                
+                const pdfPath = `/sites/${collectionData.userId}/${collectionData.slug}/${currentPDF.fileName}`;
+                
+                iframe.onload = function() {
+                    console.log('🔥 PDF COLLECTION VIEWER: PDF loaded in iframe, triggering print');
+                    
+                    try {
+                        // Give the PDF time to fully load
+                        setTimeout(() => {
+                            try {
+                                iframe.contentWindow.focus();
+                                iframe.contentWindow.print();
+                                
+                                // Clean up after print dialog is handled
+                                // Use a longer timeout to ensure print dialog stays open
+                                setTimeout(() => {
+                                    if (document.body.contains(iframe)) {
+                                        document.body.removeChild(iframe);
+                                    }
+                                }, 5000); // 5 seconds instead of 1
+                                
+                            } catch (printError) {
+                                console.log('🔥 PDF COLLECTION VIEWER: Iframe print failed, trying new window');
+                                // Fallback to new window
+                                const printWindow = window.open(pdfPath, '_blank', 'width=800,height=600');
+                                if (printWindow) {
+                                    printWindow.onload = function() {
+                                        setTimeout(() => {
+                                            printWindow.print();
+                                        }, 500);
+                                    };
+                                }
+                                
+                                // Clean up iframe
+                                if (document.body.contains(iframe)) {
+                                    document.body.removeChild(iframe);
+                                }
+                            }
+                        }, 1000); // Wait 1 second for PDF to fully load
+                        
+                    } catch (e) {
+                        console.error('🔥 PDF COLLECTION VIEWER: Print setup error:', e);
+                        // Fallback to direct window open
+                        window.open(pdfPath, '_blank');
+                        if (document.body.contains(iframe)) {
+                            document.body.removeChild(iframe);
+                        }
+                    }
+                };
+                
+                iframe.onerror = function() {
+                    console.log('🔥 PDF COLLECTION VIEWER: Iframe load error, opening in new window');
+                    window.open(pdfPath, '_blank');
+                    if (document.body.contains(iframe)) {
+                        document.body.removeChild(iframe);
+                    }
+                };
+                
+                // Set the source after setting up event listeners
+                iframe.src = pdfPath;
+                
+            } catch (error) {
+                console.error('🔥 PDF COLLECTION VIEWER: Print error:', error);
+                // Final fallback
+                window.open(`/sites/${collectionData.userId}/${collectionData.slug}/${currentPDF.fileName}`, '_blank');
+            }
+        }
+
+        // Download PDF
+        async function downloadPDF() {
+            if (!currentPDF || !collectionData) return;
+            
+            const button = document.getElementById('downloadPdf');
+            const originalText = button.innerHTML;
+            
+            try {
+                button.innerHTML = '<span>⏳</span>';
+                button.disabled = true;
+                
+                const pdfPath = `/sites/${collectionData.userId}/${collectionData.slug}/${currentPDF.fileName}`;
+                const response = await fetch(pdfPath);
+                
+                if (!response.ok) {
+                    throw new Error('Download failed');
+                }
+                
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = currentPDF.fileName || 'document.pdf';
+                
+                document.body.appendChild(a);
+                a.click();
+                
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+                
+            } catch (error) {
+                console.error('🔥 PDF COLLECTION VIEWER: Download error:', error);
+                alert('Download failed. Please try again.');
+            } finally {
+                button.innerHTML = originalText;
+                button.disabled = false;
+            }
+        }
+
+        // Handle browser back/forward
+        window.addEventListener('popstate', (event) => {
+            if (event.state && event.state.pdf) {
+                // Show PDF view
+                showPDFView(event.state.pdf, event.state.collection);
+            } else {
+                // Show collection view
+                showCollectionView();
+            }
+        });
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (!currentPDF) return; // Only handle shortcuts when viewing a PDF
+            
+            switch(e.key) {
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    document.getElementById('prevPage').click();
+                    break;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    document.getElementById('nextPage').click();
+                    break;
+                case 'h':
+                case 'H':
+                    if (!e.ctrlKey && !e.metaKey) {
+                        e.preventDefault();
+                        togglePanMode();
+                    }
+                    break;
+            }
+            
+            // Zoom shortcuts
+            if (e.ctrlKey || e.metaKey) {
+                switch(e.key) {
+                    case '=':
+                    case '+':
+                        e.preventDefault();
+                        zoomIn();
+                        break;
+                    case '-':
+                        e.preventDefault();
+                        zoomOut();
+                        break;
+                    case '0':
+                        e.preventDefault();
+                        currentZoom = 1.0;
+                        updateZoom();
+                        break;
+                    case 'p':
+                        e.preventDefault();
+                        printPDF();
+                        break;
+                }
+            }
+        });
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('🔥 PDF COLLECTION VIEWER: DOM loaded, initializing collection viewer');
+            console.log('🔥 PDF COLLECTION VIEWER: Current URL:', window.location.href);
+            
+            // Check if this is a nested PDF URL
+            const pdfInfo = getPDFFromUrl();
+            if (pdfInfo) {
+                console.log('🔥 PDF COLLECTION VIEWER: Detected nested PDF URL:', pdfInfo);
+                currentSlug = pdfInfo.collectionSlug;
+                
+                // Set loading text for collection (since we're loading collection first)
+                document.getElementById('loadingText').textContent = 'Loading PDF Collection...';
+                
+                // Fetch collection first, then show the specific PDF
+                showLoading();
+                fetchCollection(currentSlug).then(() => {
+                    // Find the PDF by slug
+                    if (collectionData && collectionData.pdfs) {
+                        const targetPDF = collectionData.pdfs.find(pdf => {
+                            const pdfSlug = pdf.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+                            return pdfSlug === pdfInfo.pdfSlug;
+                        });
+                        
+                        if (targetPDF) {
+                            console.log('🔥 PDF COLLECTION VIEWER: Found target PDF:', targetPDF.name);
+                            showPDFView(targetPDF, collectionData);
+                        } else {
+                            console.log('🔥 PDF COLLECTION VIEWER: PDF not found, showing collection');
+                            showCollection();
+                        }
+                    }
+                });
+                return;
+            }
+            
+            // Regular collection URL
+            currentSlug = getSlugFromUrl();
+            
+            if (!currentSlug) {
+                console.error('🔥 PDF COLLECTION VIEWER: No slug found in URL');
+                showError('Invalid collection URL');
+                return;
+            }
+            
+            console.log('🔥 PDF COLLECTION VIEWER: Extracted slug:', currentSlug);
+            console.log('🔥 PDF COLLECTION VIEWER: Starting fetch process');
+            
+            // Start with generic loading message
+            document.getElementById('loadingText').textContent = 'Loading...';
+            showLoading();
+            fetchCollection(currentSlug);
+        });
+        
+        // Debug panel (only in development)
+        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+            setInterval(() => {
+                const debugPanel = document.getElementById('debug-panel');
+                if (Object.keys(debugInfo).length > 0) {
+                    debugPanel.style.display = 'block';
+                    debugPanel.innerHTML = `
+                        <p>Collection: ${collectionData?.name || 'N/A'}</p>
+                        <p>Slug: ${currentSlug}</p>
+                        <p>PDFs: ${collectionData?.pdfCount || 0}</p>
+                        <p>Protected: ${collectionData?.isPasswordProtected ? 'Yes' : 'No'}</p>
+                    `;
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html> 

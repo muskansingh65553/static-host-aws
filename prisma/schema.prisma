@@ -1,0 +1,75 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  projects  Project[]
+  pdfCollections PDFCollection[]
+
+  @@map("users")
+}
+
+model Project {
+  id                  String   @id @default(cuid())
+  name                String
+  slug                String   @unique
+  type                String   // 'zip', 'html', 'pdf', etc.
+  fileName            String
+  fileSize            Int
+  filePath            String
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  isPasswordProtected Boolean  @default(false)
+  passwordHash        String?
+
+  @@map("projects")
+}
+
+// New model for PDF collections
+model PDFCollection {
+  id                  String   @id @default(cuid())
+  name                String   // Collection name (e.g., "Financial Reports 2024")
+  slug                String   @unique // URL slug (e.g., "financial-reports-2024")
+  description         String?  // Optional description
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  isPasswordProtected Boolean  @default(false)
+  passwordHash        String?
+  pdfs                PDFFile[] // Multiple PDF files in this collection
+
+  @@map("pdf_collections")
+}
+
+// Individual PDF files within a collection
+model PDFFile {
+  id           String        @id @default(cuid())
+  name         String        // Display name for the PDF
+  fileName     String        // Actual file name
+  fileSize     Int
+  filePath     String        // Path to the PDF file
+  collectionId String
+  collection   PDFCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  order        Int           @default(0) // For sorting PDFs within collection
+
+  @@map("pdf_files")
+}
